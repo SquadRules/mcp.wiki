@@ -1,5 +1,68 @@
-# SquadRules MCP Wiki
+# SQUADRULES MCP Wiki
 
-This wiki is auto-generated from the codebase using Qoder. Do not edit manually.
+SQUADRULES MCP is a Model Context Protocol server for persistent memory and
+deterministic adapter execution. It stores workflows as linked adapters
+whose layers can carry proof-of-work challenges.
 
-See [README.md](https://github.com/SquadRules/mcp/blob/main/README.md) for project documentation.
+This wiki is generated from the repository and published automatically —
+do not edit pages here by hand. Use the sidebar or the sections below to
+navigate.
+
+## Sections
+
+- [Core Concepts](<Core-Concepts>)
+  - [Agent Autonomy Model](<Core-Concepts---Agent-Autonomy-Model>)
+  - [Model Context Protocol (MCP)](<Core-Concepts---Model-Context-Protocol-(MCP)>)
+  - [Workflow Patterns](<Core-Concepts---Workflow-Patterns>)
+  - [Adapter Architecture](<Core-Concepts---Adapter-Architecture>)
+    - [Adapter Layers and Structure](<Core-Concepts---Adapter-Architecture---Adapter-Layers-and-Structure>)
+    - [Adapter Validation and Schema](<Core-Concepts---Adapter-Architecture---Adapter-Validation-and-Schema>)
+    - [Inference Contracts](<Core-Concepts---Adapter-Architecture---Inference-Contracts>)
+    - [Adapter Lifecycle Management](<Core-Concepts---Adapter-Architecture---Adapter-Lifecycle-Management>)
+  - [Memory Management](<Core-Concepts---Memory-Management>)
+    - [Embedding Providers](<Core-Concepts---Memory-Management---Embedding-Providers>)
+    - [Memory Data Model](<Core-Concepts---Memory-Management---Memory-Data-Model>)
+    - [Search Algorithms & Retrieval](<Core-Concepts---Memory-Management---Search-Algorithms-&-Retrieval>)
+    - [Vector Database Integration](<Core-Concepts---Memory-Management---Vector-Database-Integration>)
+- [MCP Tools Reference](<MCP-Tools-Reference>)
+  - [Activate Tool](<MCP-Tools-Reference---Activate-Tool>)
+  - [Delete Tool](<MCP-Tools-Reference---Delete-Tool>)
+  - [Export Tool](<MCP-Tools-Reference---Export-Tool>)
+  - [Forward Tool](<MCP-Tools-Reference---Forward-Tool>)
+  - [Reward Tool](<MCP-Tools-Reference---Reward-Tool>)
+  - [Spaces Tool](<MCP-Tools-Reference---Spaces-Tool>)
+  - [Train Tool](<MCP-Tools-Reference---Train-Tool>)
+  - [Tune Tool](<MCP-Tools-Reference---Tune-Tool>)
+- [Memory & Vector Storage](<Memory-&-Vector-Storage>)
+  - [Data Models & Schemas](<Memory-&-Vector-Storage---Data-Models-&-Schemas>)
+  - [Embedding Providers](<Memory-&-Vector-Storage---Embedding-Providers>)
+  - [Memory Abstraction Layer](<Memory-&-Vector-Storage---Memory-Abstraction-Layer>)
+  - [Vector Databases](<Memory-&-Vector-Storage---Vector-Databases>)
+    - [LanceDB Implementation](<Memory-&-Vector-Storage---Vector-Databases---LanceDB-Implementation>)
+    - [Qdrant Integration](<Memory-&-Vector-Storage---Vector-Databases---Qdrant-Integration>)
+    - [Storage Abstraction Layer](<Memory-&-Vector-Storage---Vector-Databases---Storage-Abstraction-Layer>)
+    - [Vector Operations & Optimization](<Memory-&-Vector-Storage---Vector-Databases---Vector-Operations-&-Optimization>)
+- [HTTP API Reference](<HTTP-API-Reference>)
+  - [Authentication Endpoints](<HTTP-API-Reference---Authentication-Endpoints>)
+  - [Data Management Endpoints](<HTTP-API-Reference---Data-Management-Endpoints>)
+  - [Memory Management Endpoints](<HTTP-API-Reference---Memory-Management-Endpoints>)
+  - [Protocol Execution Endpoints](<HTTP-API-Reference---Protocol-Execution-Endpoints>)
+  - [System & Health Endpoints](<HTTP-API-Reference---System-&-Health-Endpoints>)
+  - [Workspace & Spaces Endpoints](<HTTP-API-Reference---Workspace-&-Spaces-Endpoints>)
+- [Examples & Tutorials](<Examples-&-Tutorials>)
+  - [Integration Examples](<Examples-&-Tutorials---Integration-Examples>)
+  - [Workflow Patterns](<Examples-&-Tutorials---Workflow-Patterns>)
+  - [Adapter Examples](<Examples-&-Tutorials---Adapter-Examples>)
+    - [Comment Adapter Example](<Examples-&-Tutorials---Adapter-Examples---Comment-Adapter-Example>)
+    - [Comprehensive All Types Example](<Examples-&-Tutorials---Adapter-Examples---Comprehensive-All-Types-Example>)
+    - [MCP Adapter Example](<Examples-&-Tutorials---Adapter-Examples---MCP-Adapter-Example>)
+    - [Shell Adapter Example](<Examples-&-Tutorials---Adapter-Examples---Shell-Adapter-Example>)
+    - [User Input Adapter Example](<Examples-&-Tutorials---Adapter-Examples---User-Input-Adapter-Example>)
+- [Architecture Decision Records](<Architecture-Decision-Records>)
+- [Authentication & Security](<Authentication-&-Security>)
+- [CLI Interface](<CLI-Interface>)
+- [Deployment & Operations](<Deployment-&-Operations>)
+- [Development Guide](<Development-Guide>)
+- [Getting Started](<Getting-Started>)
+- [Protocol Execution Engine](<Protocol-Execution-Engine>)
+- [Web Interface](<Web-Interface>)
