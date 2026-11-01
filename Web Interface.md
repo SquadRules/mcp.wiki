@@ -13,394 +13,429 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document describes the React-based web interface for SquadRules MCP. It explains how the UI is structured, how state and data are managed, and how it integrates with the MCP backend to display protocol executions, memory searches, and administrative functions. It also covers theming, responsive design, accessibility, widget embedding, customization, build and deployment considerations.
+This document describes the SquadRules React-based web interface. It explains the UI architecture, component structure, and state management patterns used to author protocols interactively, run guided workflows, and monitor progress. It also covers theming, internationalization, responsive design, integration with MCP widgets and embedded resources, static asset serving, customization options, extension points, and deployment considerations.
 
-Key goals:
-- Provide a clear mental model of the UI architecture and component hierarchy.
-- Explain how search, runs, protocols, and account features work end-to-end.
-- Show how to customize themes, add components, and extend functionality.
-- Describe how the UI embeds into other applications via widgets.
+The interface is built around:
+- A route-driven application with lazy-loaded pages for performance.
+- An interactive protocol authoring experience backed by a rich markdown editor and validation.
+- A guided run flow that orchestrates forward steps and rewards.
+- A theme system supporting light and dark modes with system preference detection.
+- Internationalization via i18next with English as the default language.
+- API communication through a shared fetch wrapper configured for same-origin requests.
 
 ## Project Structure
-The web interface is a React application built with Vite, using React Router for navigation, TanStack Query for server state, and i18n for internationalization. The entry point initializes providers (QueryClient, ThemeProvider), then renders the app shell with routes.
+The web interface lives under `src/ui`. The top-level entry renders React StrictMode, initializes query client and theme provider, and mounts the app. Routing is defined centrally with lazy loading per page. Shared layout, components, hooks, pages, theme tokens, and i18n configuration are organized into focused directories.
 
 ```mermaid
 graph TB
-A["main.tsx<br/>Entry point"] --> B["App.tsx<br/>Router + Routes"]
-B --> C["Layout.tsx<br/>Sidebar + Main"]
-B --> D["Pages<br/>Home / Squadrules / Runs / Protocol Detail / Edit / Account"]
-D --> E["Hooks<br/>useActivate / useSpaces / useRunSession / useProtocol"]
-E --> F["lib/api.ts<br/>apiFetch wrapper"]
+Main["main.tsx<br/>Entry point"] --> App["App.tsx<br/>Routes + Lazy Pages"]
+App --> Layout["components/Layout.tsx<br/>Sidebar + Outlet"]
+App --> Pages["pages/*<br/>HomePage, SquadrulesPage, RunsPage,<br/>ProtocolEditPage, RunGuidedPage, SkillBundlePage,<br/>ProtocolDetailPage, AccountPage, NotFoundPage"]
+Pages --> ProtocolEdit["pages/ProtocolEditPage.tsx"]
+Pages --> RunGuided["pages/RunGuidedPage.tsx"]
+RunGuided --> RunGuidedContent["components/run/RunGuidedContent.tsx"]
+ProtocolEdit --> RichTextEditor["components/RichTextEditor.tsx"]
+ProtocolEdit --> useProtocol["hooks/useProtocol.ts"]
+RunGuided --> api["lib/api.ts"]
+Main --> Theme["hooks/useThemePreference.tsx"]
+Main --> I18n["i18n/index.ts"]
+App --> Tokens["theme/tokens.css"]
+Tokens --> DarkTokens["theme/tokens-theme-dark.css"]
 ```
 
 **Diagram sources**
 - [main.tsx:1-20](https://github.com/SquadRules/mcp/blob/main/src/ui/main.tsx#L1-L20)
 - [App.tsx:1-133](https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx#L1-L133)
 - [Layout.tsx:1-109](https://github.com/SquadRules/mcp/blob/main/src/ui/components/Layout.tsx#L1-L109)
+- [ProtocolEditPage.tsx:1-338](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolEditPage.tsx#L1-L338)
+- [RunGuidedPage.tsx:1-240](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunGuidedPage.tsx#L1-L240)
+- [RunGuidedContent.tsx:1-263](https://github.com/SquadRules/mcp/blob/main/src/ui/components/run/RunGuidedContent.tsx#L1-L263)
+- [RichTextEditor.tsx:1-265](https://github.com/SquadRules/mcp/blob/main/src/ui/components/RichTextEditor.tsx#L1-L265)
+- [useProtocol.ts:1-253](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useProtocol.ts#L1-L253)
 - [api.ts:1-14](https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts#L1-L14)
+- [i18n/index.ts:1-13](https://github.com/SquadRules/mcp/blob/main/src/ui/i18n/index.ts#L1-L13)
+- [tokens.css:1-12](https://github.com/SquadRules/mcp/blob/main/src/ui/theme/tokens.css#L1-L12)
+- [tokens-theme-dark.css:1-47](https://github.com/SquadRules/mcp/blob/main/src/ui/theme/tokens-theme-dark.css#L1-L47)
 
 **Section sources**
 - [main.tsx:1-20](https://github.com/SquadRules/mcp/blob/main/src/ui/main.tsx#L1-L20)
 - [App.tsx:1-133](https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx#L1-L133)
 
 ## Core Components
-- App shell and routing:
-  - App defines lazy-loaded route-level code splitting and a base path for the UI.
-  - Layout provides the sidebar navigation, version footer, and main content area with responsive width rules.
-- Pages:
-  - HomePage: orientation card, search form, quick actions, space stats.
-  - SquadrulesPage: search and browse adapters, optional space scoping, activation results.
-  - RunsPage: list of local run sessions with resume/remove actions.
-  - ProtocolDetailPage: view steps, flow graph, export options (markdown/skill zip).
-  - ProtocolEditPage: create/edit protocols, import/export, validation, save to backend.
-- Hooks:
-  - useActivate: fetches activation choices from /api/activate with optional space scope.
-  - useSpaces: fetches spaces and optionally adapter titles from /api/spaces.
-- API client:
-  - apiFetch wraps fetch with JSON headers and same-origin credentials.
+- Application shell:
+  - Entry point initializes React Query client, theme provider, and mounts the app.
+  - Router defines routes with Suspense fallbacks and lazy imports for each page.
+- Layout:
+  - Provides sidebar navigation, logo, version display, and main content area with responsive width rules.
+- Protocol authoring:
+  - ProtocolEditPage orchestrates form state, import/export, step editing, validation, and saving via backend APIs.
+  - RichTextEditor provides a Tiptap-based markdown editor with a constrained toolbar.
+- Guided runs:
+  - RunGuidedPage manages session lifecycle, forward start/step, reward submission, and history.
+  - RunGuidedContent visualizes progress, current step, challenge card, solution form, and reward UI.
+
+Key responsibilities:
+- State management:
+  - Local React state for forms and UI flags.
+  - React Query for data fetching (protocol detail).
+  - In-memory session persistence for guided runs.
+- Data flow:
+  - Protocol edit builds markdown from form state and validates against schema before sending to `/api/train` or `/api/tune`.
+  - Guided run uses `/api/forward` and `/api/reward` endpoints via hooks.
 
 **Section sources**
 - [App.tsx:1-133](https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx#L1-L133)
 - [Layout.tsx:1-109](https://github.com/SquadRules/mcp/blob/main/src/ui/components/Layout.tsx#L1-L109)
-- [HomePage.tsx:1-132](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/HomePage.tsx#L1-L132)
-- [SquadrulesPage.tsx:1-219](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/SquadrulesPage.tsx#L1-L219)
-- [RunsPage.tsx:1-57](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunsPage.tsx#L1-L57)
-- [ProtocolDetailPage.tsx:1-214](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolDetailPage.tsx#L1-L214)
 - [ProtocolEditPage.tsx:1-338](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolEditPage.tsx#L1-L338)
-- [useActivate.ts:1-41](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useActivate.ts#L1-L41)
-- [useSpaces.ts:1-48](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useSpaces.ts#L1-L48)
-- [api.ts:1-14](https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts#L1-L14)
+- [RunGuidedPage.tsx:1-240](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunGuidedPage.tsx#L1-L240)
+- [RunGuidedContent.tsx:1-263](https://github.com/SquadRules/mcp/blob/main/src/ui/components/run/RunGuidedContent.tsx#L1-L263)
+- [RichTextEditor.tsx:1-265](https://github.com/SquadRules/mcp/blob/main/src/ui/components/RichTextEditor.tsx#L1-L265)
+- [useProtocol.ts:1-253](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useProtocol.ts#L1-L253)
 
 ## Architecture Overview
-The UI follows a layered pattern:
-- Presentation layer: Pages and shared components render user interfaces.
-- State layer: Local component state plus TanStack Query-managed server state.
-- Data access layer: Hooks encapsulate API calls through apiFetch.
-- Backend integration: HTTP endpoints (/api/*) provided by the MCP server.
+The web interface follows a layered architecture:
+- Presentation layer: React components and pages.
+- Interaction layer: Hooks orchestrate API calls and local state.
+- Data layer: React Query caches protocol data; sessions persist locally during guided runs.
+- Theming and i18n: Global providers apply theme tokens and translations.
+
+```mermaid
+graph TB
+subgraph "Presentation"
+P1["App.tsx"]
+P2["Layout.tsx"]
+P3["ProtocolEditPage.tsx"]
+P4["RunGuidedPage.tsx"]
+P5["RunGuidedContent.tsx"]
+P6["RichTextEditor.tsx"]
+end
+subgraph "Interaction"
+H1["useProtocol.ts"]
+H2["api.ts"]
+end
+subgraph "Global"
+G1["useThemePreference.tsx"]
+G2["i18n/index.ts"]
+G3["tokens.css"]
+end
+P1 --> P2
+P1 --> P3
+P1 --> P4
+P4 --> P5
+P3 --> P6
+P3 --> H1
+P4 --> H2
+P5 --> H2
+P1 --> G1
+P1 --> G2
+P1 --> G3
+```
+
+**Diagram sources**
+- [App.tsx:1-133](https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx#L1-L133)
+- [Layout.tsx:1-109](https://github.com/SquadRules/mcp/blob/main/src/ui/components/Layout.tsx#L1-L109)
+- [ProtocolEditPage.tsx:1-338](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolEditPage.tsx#L1-L338)
+- [RunGuidedPage.tsx:1-240](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunGuidedPage.tsx#L1-L240)
+- [RunGuidedContent.tsx:1-263](https://github.com/SquadRules/mcp/blob/main/src/ui/components/run/RunGuidedContent.tsx#L1-L263)
+- [RichTextEditor.tsx:1-265](https://github.com/SquadRules/mcp/blob/main/src/ui/components/RichTextEditor.tsx#L1-L265)
+- [useProtocol.ts:1-253](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useProtocol.ts#L1-L253)
+- [api.ts:1-14](https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts#L1-L14)
+- [useThemePreference.tsx:1-149](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx#L1-L149)
+- [i18n/index.ts:1-13](https://github.com/SquadRules/mcp/blob/main/src/ui/i18n/index.ts#L1-L13)
+- [tokens.css:1-12](https://github.com/SquadRules/mcp/blob/main/src/ui/theme/tokens.css#L1-L12)
+
+## Detailed Component Analysis
+
+### Protocol Authoring Interface
+The protocol authoring workflow supports creating and editing protocols using a structured markdown format. Users can:
+- Import existing protocol markdown.
+- Edit triggers, steps, and completion text via a rich editor.
+- Add/remove steps and configure step types (shell, forward, user_input, comment).
+- Validate protocol structure before saving.
+- Save new protocols to a target space or update existing ones, optionally moving between spaces.
 
 ```mermaid
 sequenceDiagram
 participant User as "User"
-participant Page as "SquadrulesPage"
-participant Hook as "useActivate"
-participant API as "apiFetch"
-participant Server as "MCP Server"
-User->>Page : Enter query and submit
-Page->>Hook : useActivate(query, enabled, {space})
-Hook->>API : POST /api/activate {query, space}
-API->>Server : HTTP request
-Server-->>API : Activation choices
-API-->>Hook : Parsed response
-Hook-->>Page : Query result (choices)
-Page-->>User : Rendered results or browse view
+participant Page as "ProtocolEditPage.tsx"
+participant Editor as "RichTextEditor.tsx"
+participant Hook as "useProtocol.ts"
+participant API as "api.ts"
+participant Server as "Backend /api/train or /api/tune"
+User->>Page : Open new/edit protocol
+Page->>Hook : Fetch protocol (edit mode)
+Hook->>API : POST /api/export (markdown)
+API-->>Hook : Protocol content
+Hook-->>Page : Parsed protocol data
+User->>Editor : Edit triggers/steps/completion
+Editor-->>Page : Markdown updates
+User->>Page : Submit
+Page->>Page : Build markdown + validate schema
+alt New protocol
+Page->>API : POST /api/train
+API-->>Server : {content, llm_model_id, force_update, space, source_adapter_uri?}
+Server-->>API : {items : [{adapter_uri, uri}]}
+API-->>Page : Redirect to adapter or layer
+else Update protocol
+Page->>API : POST /api/tune
+API-->>Server : {uris, content, space?}
+Server-->>API : Success
+API-->>Page : Redirect to protocol detail
+end
 ```
 
 **Diagram sources**
-- [SquadrulesPage.tsx:20-79](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/SquadrulesPage.tsx#L20-L79)
-- [useActivate.ts:11-39](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useActivate.ts#L11-L39)
-- [api.ts:3-13](https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts#L3-L13)
-
-## Detailed Component Analysis
-
-### Routing and Shell
-- App sets up BrowserRouter with basename "/ui", enabling server-side serving under a subpath.
-- Route tree uses Suspense and lazy imports to keep initial bundle small.
-- Layout renders a fixed-width sidebar, skip-link for accessibility, and a responsive main area.
-
-```mermaid
-flowchart TD
-Start(["App bootstrap"]) --> Router["BrowserRouter('/ui')"]
-Router --> Routes["Routes"]
-Routes --> Home["/ → HomePage"]
-Routes --> Squadrules["/squadrules → SquadrulesPage"]
-Routes --> Runs["/runs → RunsPage"]
-Routes --> ProtocolNew["/protocols/new → ProtocolEditPage"]
-Routes --> ProtocolEdit["/protocols/:uri/edit → ProtocolEditPage"]
-Routes --> ProtocolRun["/protocols/:uri/run → RunGuidedPage"]
-Routes --> ProtocolSkill["/protocols/:uri/skill → SkillBundlePage"]
-Routes --> ProtocolDetail["/protocols/:uri → ProtocolDetailPage"]
-Routes --> Account["/account → AccountPage"]
-Routes --> NotFound["* → NotFoundPage"]
-```
-
-**Diagram sources**
-- [App.tsx:1-133](https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx#L1-L133)
-
-**Section sources**
-- [App.tsx:1-133](https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx#L1-L133)
-- [Layout.tsx:1-109](https://github.com/SquadRules/mcp/blob/main/src/ui/components/Layout.tsx#L1-L109)
-
-### Theming and Preferences
-- ThemeProvider wraps the app and exposes preference state (light/dark/system).
-- Effective theme is computed based on stored preference and system color scheme.
-- Theme is applied by setting data-theme attribute and colorScheme on the document root.
-- Preference persists in localStorage and syncs across tabs via storage events.
-
-```mermaid
-classDiagram
-class ThemeProvider {
-+children
-}
-class ThemePreferenceState {
-+preference
-+effectiveTheme
-+setPreference()
-}
-class useThemePreference {
-+readStoredThemePreference()
-+getSystemPrefersDark()
-+applyThemeToDocument(theme)
-}
-ThemeProvider --> useThemePreference : "provides context"
-useThemePreference --> ThemePreferenceState : "returns"
-```
-
-**Diagram sources**
-- [useThemePreference.tsx:1-149](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx#L1-L149)
-
-**Section sources**
-- [useThemePreference.tsx:1-149](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx#L1-L149)
-
-### Search and Memory Activation
-- SquadrulesPage manages query and optional space scope, updates URL search params, and triggers activation.
-- Results are sorted by role priority and activation score; empty states provide refine/create actions.
-- useActivate encapsulates the /api/activate call and returns normalized results.
-
-```mermaid
-flowchart TD
-A["User types query"] --> B["Submit handler"]
-B --> C["Update URL params (q, space)"]
-C --> D["useActivate(query, enabled, {space})"]
-D --> E{"Has results?"}
-E --> |Yes| F["Render activation results"]
-E --> |No| G["Show empty state with refine/create links"]
-```
-
-**Diagram sources**
-- [SquadrulesPage.tsx:20-79](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/SquadrulesPage.tsx#L20-L79)
-- [useActivate.ts:11-39](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useActivate.ts#L11-L39)
-
-**Section sources**
-- [SquadrulesPage.tsx:1-219](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/SquadrulesPage.tsx#L1-L219)
-- [useActivate.ts:1-41](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useActivate.ts#L1-L41)
-
-### Runs and Execution Sessions
-- RunsPage lists local run sessions with status, last message, step count, and actions to resume or remove.
-- Resuming navigates to the guided run page with session ID.
-
-```mermaid
-sequenceDiagram
-participant Page as "RunsPage"
-participant Hook as "useRunSessions"
-participant Router as "React Router"
-Page->>Hook : Read sessions
-Hook-->>Page : sessions[]
-Page->>Router : Navigate to /protocols/ : uri/run?session= : id
-```
-
-**Diagram sources**
-- [RunsPage.tsx:1-57](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunsPage.tsx#L1-L57)
-
-**Section sources**
-- [RunsPage.tsx:1-57](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunsPage.tsx#L1-L57)
-
-### Protocols: View and Edit
-- ProtocolDetailPage displays parsed protocol steps, flow graph, triggers/completion sections, and export options (markdown download, skill zip bundle).
-- ProtocolEditPage supports creating new protocols or editing existing ones, importing markdown, validating schema, saving via /api/train or /api/tune, and previewing structure.
-
-```mermaid
-flowchart TD
-A["Open ProtocolDetailPage"] --> B["Load protocol via useProtocol(uri)"]
-B --> C["Parse markdown to title/steps/triggers/completion"]
-C --> D["Render flow graph and steps"]
-D --> E["Export: Markdown or Skill Zip"]
-F["Open ProtocolEditPage"] --> G{"isNew?"}
-G --> |Yes| H["POST /api/train with content"]
-G --> |No| I["POST /api/tune with uris/content"]
-H --> J["Navigate to created protocol"]
-I --> K["Navigate to edited protocol"]
-```
-
-**Diagram sources**
-- [ProtocolDetailPage.tsx:1-214](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolDetailPage.tsx#L1-L214)
 - [ProtocolEditPage.tsx:120-187](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolEditPage.tsx#L120-L187)
+- [RichTextEditor.tsx:210-248](https://github.com/SquadRules/mcp/blob/main/src/ui/components/RichTextEditor.tsx#L210-L248)
+- [useProtocol.ts:18-49](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useProtocol.ts#L18-L49)
+- [api.ts:1-14](https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts#L1-L14)
+
+Validation and defaults:
+- Schema enforces required sections and title.
+- Default step type and fields ensure consistent authoring.
 
 **Section sources**
-- [ProtocolDetailPage.tsx:1-214](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolDetailPage.tsx#L1-L214)
 - [ProtocolEditPage.tsx:1-338](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolEditPage.tsx#L1-L338)
+- [constants.ts:1-21](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/protocol-edit/constants.ts#L1-L21)
+- [useProtocol.ts:94-253](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useProtocol.ts#L94-L253)
+- [RichTextEditor.tsx:1-265](https://github.com/SquadRules/mcp/blob/main/src/ui/components/RichTextEditor.tsx#L1-L265)
 
-### Spaces and Browse
-- useSpaces fetches spaces and optionally includes adapter titles for browsing.
-- HomePage shows space cards with counts and type badges.
-- SquadrulesPage uses spaces to populate the SpaceSelect filter.
+### Guided Run Flow
+The guided run flow walks users through starting a protocol, submitting solutions, and providing feedback via reward.
 
 ```mermaid
 sequenceDiagram
-participant Page as "HomePage / SquadrulesPage"
-participant Hook as "useSpaces"
-participant API as "apiFetch"
-participant Server as "MCP Server"
-Page->>Hook : useSpaces(enabled, {includeAdapterTitles})
-Hook->>API : POST /api/spaces {include_adapter_titles}
-API->>Server : HTTP request
-Server-->>API : {spaces[]}
-API-->>Hook : Parsed spaces
-Hook-->>Page : spaces[]
+participant User as "User"
+participant Page as "RunGuidedPage.tsx"
+participant Content as "RunGuidedContent.tsx"
+participant HookStart as "useForwardStart"
+participant HookStep as "useForwardStep"
+participant HookReward as "useReward"
+participant API as "api.ts"
+participant Server as "Backend /api/forward, /api/reward"
+User->>Page : Navigate to run page
+Page->>HookStart : mutateAsync(adapter_uri)
+HookStart->>API : POST /api/forward
+API-->>Server : Start forward
+Server-->>API : {current_layer, contract, next_action, message, proof_hash}
+API-->>Page : Persist session (running or ready_to_reward)
+Page->>Content : Render current step and challenge
+User->>Content : Submit solution
+Content->>HookStep : mutateAsync({uri, solution})
+HookStep->>API : POST /api/forward (step)
+API-->>Server : Step forward
+Server-->>API : {current_layer, contract, next_action, message, proof_hash}
+API-->>Page : Update session (history, status)
+alt Ready to reward
+User->>Page : Choose outcome + feedback
+Page->>HookReward : mutateAsync({uri, outcome, feedback})
+HookReward->>API : POST /api/reward
+API-->>Server : Reward
+Server-->>API : {results : [feedback]}
+API-->>Page : Mark completed
+end
 ```
 
 **Diagram sources**
-- [useSpaces.ts:24-47](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useSpaces.ts#L24-L47)
-- [HomePage.tsx:10-23](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/HomePage.tsx#L10-L23)
-- [SquadrulesPage.tsx:34-40](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/SquadrulesPage.tsx#L34-L40)
+- [RunGuidedPage.tsx:56-165](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunGuidedPage.tsx#L56-L165)
+- [RunGuidedContent.tsx:43-263](https://github.com/SquadRules/mcp/blob/main/src/ui/components/run/RunGuidedContent.tsx#L43-L263)
+- [api.ts:1-14](https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts#L1-L14)
+
+State transitions:
+- Running → Ready to reward → Completed
+- Error states surfaced with retry options.
 
 **Section sources**
-- [useSpaces.ts:1-48](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useSpaces.ts#L1-L48)
-- [HomePage.tsx:1-132](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/HomePage.tsx#L1-L132)
-- [SquadrulesPage.tsx:1-219](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/SquadrulesPage.tsx#L1-L219)
+- [RunGuidedPage.tsx:1-240](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunGuidedPage.tsx#L1-L240)
+- [RunGuidedContent.tsx:1-263](https://github.com/SquadRules/mcp/blob/main/src/ui/components/run/RunGuidedContent.tsx#L1-L263)
+
+### Theming System
+Theming is implemented via CSS custom properties and a context provider:
+- Theme choices: light, dark, and system.
+- Effective theme computed based on preference and OS setting.
+- Document attribute `data-theme` toggles theme-specific token overrides.
+- Preference persisted in localStorage and synchronized across tabs via storage events.
+
+```mermaid
+flowchart TD
+Start(["App boot"]) --> ReadPref["Read stored preference"]
+ReadPref --> Compute["Compute effective theme (system vs explicit)"]
+Compute --> Apply["Apply data-theme to document root"]
+Apply --> Listen["Listen for system preference changes"]
+Listen --> Update["Update effective theme if changed"]
+Update --> Persist["Persist preference to localStorage"]
+```
+
+**Diagram sources**
+- [useThemePreference.tsx:26-60](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx#L26-L60)
+- [useThemePreference.tsx:68-133](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx#L68-L133)
+- [tokens.css:1-12](https://github.com/SquadRules/mcp/blob/main/src/ui/theme/tokens.css#L1-L12)
+- [tokens-theme-dark.css:1-47](https://github.com/SquadRules/mcp/blob/main/src/ui/theme/tokens-theme-dark.css#L1-L47)
+
+**Section sources**
+- [useThemePreference.tsx:1-149](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx#L1-L149)
+- [tokens.css:1-12](https://github.com/SquadRules/mcp/blob/main/src/ui/theme/tokens.css#L1-L12)
+- [tokens-theme-dark.css:1-47](https://github.com/SquadRules/mcp/blob/main/src/ui/theme/tokens-theme-dark.css#L1-L47)
+
+### Internationalization Support
+Internationalization is initialized with i18next:
+- Default language set to English.
+- Resources loaded from JSON file.
+- Components access translations via `useTranslation`.
+
+```mermaid
+flowchart TD
+Init["i18n/index.ts init"] --> Load["Load en.json"]
+Load --> Provide["Provide t() to components"]
+Provide --> Use["Components render localized strings"]
+```
+
+**Diagram sources**
+- [i18n/index.ts:1-13](https://github.com/SquadRules/mcp/blob/main/src/ui/i18n/index.ts#L1-L13)
+
+**Section sources**
+- [i18n/index.ts:1-13](https://github.com/SquadRules/mcp/blob/main/src/ui/i18n/index.ts#L1-L13)
+
+### Responsive Design Patterns
+Responsive behavior is achieved through CSS variables and Tailwind utility classes:
+- Sidebar width and main content max-width adapt to route context.
+- Touch targets and spacing follow design tokens.
+- Wide content routes expand main area beyond narrow constraints.
+
+**Section sources**
+- [Layout.tsx:8-25](https://github.com/SquadRules/mcp/blob/main/src/ui/components/Layout.tsx#L8-L25)
+- [Layout.tsx:34-104](https://github.com/SquadRules/mcp/blob/main/src/ui/components/Layout.tsx#L34-L104)
+
+### Integration with MCP Widgets, Embedded Resources, and Static Assets
+- Static assets:
+  - Logo SVG imported directly in layout; served as `/ui/assets/*.svg` when build settings inline assets at zero limit.
+- MCP widgets:
+  - Widget HTML/CSS/JS modules exist under `src/mcp-apps` for activation, forward, and spaces experiences.
+  - Capability registration files expose UI offerings to the server.
+- Embedded resources:
+  - Constants and logos are embedded into the UI bundle for offline availability.
+
+Note: These integrations are part of the broader repository but not directly referenced in the analyzed UI files. They complement the web interface by providing widget templates and capability declarations.
+
+**Section sources**
+- [Layout.tsx:5-6](https://github.com/SquadRules/mcp/blob/main/src/ui/components/Layout.tsx#L5-L6)
 
 ## Dependency Analysis
-- Client-side dependencies:
-  - React Router for navigation and route-level code splitting.
-  - TanStack Query for caching and background refetching of server state.
-  - i18next for translations.
-- Internal module dependencies:
-  - Pages depend on hooks for data fetching.
-  - Hooks depend on lib/api.ts for HTTP requests.
-  - Layout depends on react-router and i18n.
+The UI has clear separation between presentation, interaction, and global concerns. Key dependencies:
+- Pages depend on hooks for data and actions.
+- Hooks depend on the API wrapper.
+- Theme and i18n are provided globally at app bootstrap.
 
 ```mermaid
 graph LR
-App["App.tsx"] --> Layout["components/Layout.tsx"]
-App --> Pages["pages/*"]
-Pages --> Hooks["hooks/*"]
-Hooks --> API["lib/api.ts"]
+ProtocolEdit["ProtocolEditPage.tsx"] --> useProtocol["useProtocol.ts"]
+ProtocolEdit --> RichTextEditor["RichTextEditor.tsx"]
+RunGuided["RunGuidedPage.tsx"] --> RunGuidedContent["RunGuidedContent.tsx"]
+RunGuided --> api["api.ts"]
+RunGuidedContent --> api
+App["App.tsx"] --> Layout["Layout.tsx"]
+App --> Theme["useThemePreference.tsx"]
+App --> I18n["i18n/index.ts"]
 ```
 
 **Diagram sources**
+- [ProtocolEditPage.tsx:1-338](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolEditPage.tsx#L1-L338)
+- [RunGuidedPage.tsx:1-240](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunGuidedPage.tsx#L1-L240)
+- [RunGuidedContent.tsx:1-263](https://github.com/SquadRules/mcp/blob/main/src/ui/components/run/RunGuidedContent.tsx#L1-L263)
+- [useProtocol.ts:1-253](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useProtocol.ts#L1-L253)
+- [RichTextEditor.tsx:1-265](https://github.com/SquadRules/mcp/blob/main/src/ui/components/RichTextEditor.tsx#L1-L265)
+- [api.ts:1-14](https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts#L1-L14)
 - [App.tsx:1-133](https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx#L1-L133)
 - [Layout.tsx:1-109](https://github.com/SquadRules/mcp/blob/main/src/ui/components/Layout.tsx#L1-L109)
-- [api.ts:1-14](https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts#L1-L14)
+- [useThemePreference.tsx:1-149](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx#L1-L149)
+- [i18n/index.ts:1-13](https://github.com/SquadRules/mcp/blob/main/src/ui/i18n/index.ts#L1-L13)
 
 **Section sources**
 - [App.tsx:1-133](https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx#L1-L133)
-- [api.ts:1-14](https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts#L1-L14)
+- [ProtocolEditPage.tsx:1-338](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolEditPage.tsx#L1-L338)
+- [RunGuidedPage.tsx:1-240](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunGuidedPage.tsx#L1-L240)
 
 ## Performance Considerations
-- Route-level code splitting reduces initial payload size.
-- TanStack Query caches responses and avoids redundant network calls.
-- Skeleton loaders improve perceived performance during data loading.
-- Responsive CSS variables and utility classes minimize layout shifts.
+- Route-level code splitting:
+  - Each page is lazily imported to keep initial bundle size small.
+- Suspense fallbacks:
+  - Loading indicators improve perceived performance during async loads.
+- Query caching:
+  - React Query caches protocol data to avoid redundant network requests.
+- Asset handling:
+  - Inline SVG assets reduce HTTP overhead when configured appropriately.
 
 [No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
 Common issues and resolutions:
-- Authentication and CORS:
-  - Ensure the server serves the UI under the configured base path ("/ui") and that cookies/same-origin credentials are allowed.
-  - Verify that the server’s CORS configuration permits the frontend origin when hosted separately.
-- API errors:
-  - Check error messages returned by /api/activate, /api/spaces, /api/train, /api/tune.
-  - Use the ErrorAlert components to surface server errors and retry actions.
+- Protocol validation errors:
+  - Ensure markdown includes required sections and title.
+  - Check schema refinements for Activation Patterns and Reward Signal sections.
+- Network errors:
+  - Verify API base path and credentials configuration.
+  - Inspect error messages returned from backend endpoints.
 - Theme not applying:
-  - Confirm that data-theme is set on the document root and that CSS tokens are loaded.
-  - Validate localStorage availability; if blocked, preference remains in-memory only.
-- Navigation issues:
-  - When running behind a reverse proxy, ensure the base path matches the router’s basename.
+  - Confirm `data-theme` attribute on document root.
+  - Check localStorage permission and storage events.
+- i18n keys missing:
+  - Ensure translation keys exist in resource files.
+  - Verify initialization and namespace usage.
 
 **Section sources**
-- [api.ts:3-13](https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts#L3-L13)
-- [useThemePreference.tsx:53-60](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx#L53-L60)
+- [constants.ts:4-9](https://github.com/SquadRules/mcp/blob/main/src/ui/pages/protocol-edit/constants.ts#L4-L9)
+- [api.ts:1-14](https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts#L1-L14)
+- [useThemePreference.tsx:34-60](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx#L34-L60)
+- [i18n/index.ts:1-13](https://github.com/SquadRules/mcp/blob/main/src/ui/i18n/index.ts#L1-L13)
 
 ## Conclusion
-The web interface provides a modular, accessible, and customizable React application for interacting with the SquadRules MCP backend. It separates concerns between pages, hooks, and shared components, leverages TanStack Query for efficient data management, and supports theming, localization, and responsive layouts. The widget system enables embedding core functionalities into external applications.
+The SquadRules web interface provides a robust, extensible platform for protocol authoring and guided execution. Its architecture emphasizes clarity, performance, and accessibility through modular components, global providers, and well-defined data flows. Theming and internationalization enhance usability, while integration points support MCP widgets and embedded resources. Deployment should consider static asset configuration, API routing, and environment variables for versioning and feature flags.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
 ## Appendices
+- Customization options:
+  - Extend theme tokens by adding new theme files and updating imports.
+  - Add new pages and routes in the central router.
+  - Introduce new hooks for additional API interactions.
+- Extension points:
+  - Widget templates under `src/mcp-apps` for embedding MCP experiences.
+  - Capability registration files to expose UI features to the server.
+- Deployment considerations:
+  - Configure Vite build settings for asset inlining and public paths.
+  - Set up reverse proxy to serve `/ui` and `/api` routes correctly.
+  - Ensure CORS and authentication middleware align with frontend expectations.
 
-### Widget System and Embedding
-- The MCP server exposes widget resources for activating, forwarding, and listing offerings within an embedded UI.
-- Widgets can be injected inline (HTML/CSS/JS) or served as standalone HTML pages.
-- Resources include:
-  - Activate widget HTML and inline assets.
-  - Forward widget HTML and inline assets.
-  - Spaces widget HTML and resources.
-  - Offering listings for the UI.
-  - Capability registration for server-provided UI features.
-
-Use cases:
-- Embed activation/search flows in partner dashboards.
-- Embed forward execution views for real-time monitoring.
-- Embed spaces management for administrators.
-
-**Section sources**
-- [mcp-widget-chrome-inline-css.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/mcp-widget-chrome-inline-css.ts)
-- [activate-widget-html.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/activate-widget-html.ts)
-- [activate-widget-inline-css.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/activate-widget-inline-css.ts)
-- [activate-widget-inline-script.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/activate-widget-inline-script.ts)
-- [forward-widget-html.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/forward-widget-html.ts)
-- [forward-widget-inline-css.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/forward-widget-inline-css.ts)
-- [forward-widget-inline-script.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/forward-widget-inline-script.ts)
-- [spaces-widget-html.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/spaces-widget-html.ts)
-- [spaces-mcp-app-widget-html.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/spaces-mcp-app-widget-html.ts)
-- [list-offerings-for-ui.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/list-offerings-for-ui.ts)
-- [register-activate-ui-resources.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/register-activate-ui-resources.ts)
-- [register-forward-ui-resources.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/register-forward-ui-resources.ts)
-- [register-spaces-ui-resources.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/register-spaces-ui-resources.ts)
-- [squadrules-server-ui-capability.ts](https://github.com/SquadRules/mcp/blob/main/src/mcp-apps/squadrules-server-ui-capability.ts)
-
-### Customizing the UI
-- Themes:
-  - Add or modify CSS tokens in theme files to adjust colors, spacing, and typography.
-  - Toggle themes via the ThemeProvider context or integrate a theme switcher component.
-- Components:
-  - Extend shared components (e.g., SurfaceCard, RichTextEditor) to introduce new behaviors.
-  - Create new pages under pages/ and register routes in App.tsx.
-- Internationalization:
-  - Add translation keys in i18n/en.json and reference them via useTranslation.
-
-**Section sources**
-- [useThemePreference.tsx:1-149](https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx#L1-L149)
-- [App.tsx:1-133](https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx#L1-L133)
-
-### Build, Development, and Deployment
-- Build:
-  - npm run build compiles TypeScript and React UI assets.
-- Development:
-  - Use the development server to serve the UI alongside the MCP backend.
-  - Ensure environment variables (e.g., VITE_SQUADRULES_VERSION) are available at runtime.
-- Deployment:
-  - Serve the built UI under the configured base path ("/ui").
-  - Configure reverse proxies to preserve paths and cookies for authentication.
-
-**Section sources**
-- [App.tsx:126-133](https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx#L126-L133)
-- [Layout.tsx:27-27](https://github.com/SquadRules/mcp/blob/main/src/ui/components/Layout.tsx#L27-L27)
+[No sources needed since this section provides general guidance]
 
 **Referenced Files in This Document**
 
-- [main.tsx][ref-0]
-- [App.tsx][ref-1]
+- [App.tsx][ref-0]
+- [main.tsx][ref-1]
 - [Layout.tsx][ref-2]
-- [useThemePreference.tsx][ref-3]
-- [api.ts][ref-4]
-- [HomePage.tsx][ref-5]
-- [SquadrulesPage.tsx][ref-6]
-- [RunsPage.tsx][ref-7]
-- [ProtocolDetailPage.tsx][ref-8]
-- [ProtocolEditPage.tsx][ref-9]
-- [useActivate.ts][ref-10]
-- [useSpaces.ts][ref-11]
+- [ProtocolEditPage.tsx][ref-3]
+- [RunGuidedPage.tsx][ref-4]
+- [RunGuidedContent.tsx][ref-5]
+- [RichTextEditor.tsx][ref-6]
+- [useThemePreference.tsx][ref-7]
+- [i18n/index.ts][ref-8]
+- [api.ts][ref-9]
+- [constants.ts][ref-10]
+- [useProtocol.ts][ref-11]
+- [tokens.css][ref-12]
+- [tokens-theme-dark.css][ref-13]
 
-[ref-0]: https://github.com/SquadRules/mcp/blob/main/src/ui/main.tsx
-[ref-1]: https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx
+[ref-0]: https://github.com/SquadRules/mcp/blob/main/src/ui/App.tsx
+[ref-1]: https://github.com/SquadRules/mcp/blob/main/src/ui/main.tsx
 [ref-2]: https://github.com/SquadRules/mcp/blob/main/src/ui/components/Layout.tsx
-[ref-3]: https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx
-[ref-4]: https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts
-[ref-5]: https://github.com/SquadRules/mcp/blob/main/src/ui/pages/HomePage.tsx
-[ref-6]: https://github.com/SquadRules/mcp/blob/main/src/ui/pages/SquadrulesPage.tsx
-[ref-7]: https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunsPage.tsx
-[ref-8]: https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolDetailPage.tsx
-[ref-9]: https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolEditPage.tsx
-[ref-10]: https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useActivate.ts
-[ref-11]: https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useSpaces.ts
+[ref-3]: https://github.com/SquadRules/mcp/blob/main/src/ui/pages/ProtocolEditPage.tsx
+[ref-4]: https://github.com/SquadRules/mcp/blob/main/src/ui/pages/RunGuidedPage.tsx
+[ref-5]: https://github.com/SquadRules/mcp/blob/main/src/ui/components/run/RunGuidedContent.tsx
+[ref-6]: https://github.com/SquadRules/mcp/blob/main/src/ui/components/RichTextEditor.tsx
+[ref-7]: https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useThemePreference.tsx
+[ref-8]: https://github.com/SquadRules/mcp/blob/main/src/ui/i18n/index.ts
+[ref-9]: https://github.com/SquadRules/mcp/blob/main/src/ui/lib/api.ts
+[ref-10]: https://github.com/SquadRules/mcp/blob/main/src/ui/pages/protocol-edit/constants.ts
+[ref-11]: https://github.com/SquadRules/mcp/blob/main/src/ui/hooks/useProtocol.ts
+[ref-12]: https://github.com/SquadRules/mcp/blob/main/src/ui/theme/tokens.css
+[ref-13]: https://github.com/SquadRules/mcp/blob/main/src/ui/theme/tokens-theme-dark.css
